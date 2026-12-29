@@ -43,6 +43,15 @@ class NotificationRepositoryTest {
         assertEquals(listOf("a" to listOf("child")), keys())
     }
 
+    /** Android adds one by itself, and at first the notifications do not carry its group. */
+    @Test
+    fun emptySummaryAddedByAndroidIsHidden() {
+        repo.replaceAll(
+            listOf(note("auto", "a", 5, summary = true, group = "ranker", text = ""), note("mail", "a", 1, group = "g")),
+        )
+        assertEquals(listOf("a" to listOf("mail")), keys())
+    }
+
     @Test
     fun loneSummaryStaysVisible() {
         repo.replaceAll(

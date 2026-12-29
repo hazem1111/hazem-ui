@@ -43,9 +43,11 @@ object NotificationRepository {
 }
 
 private fun group(all: Collection<GlassNotification>): List<NotificationGroup> {
-    val withChildren = all.filterNot { it.isGroupSummary }.map { it.groupKey }.toSet()
+    val children = all.filterNot { it.isGroupSummary }
+    val withChildren = children.map { it.groupKey }.toSet()
+    val apps = children.map { it.packageName }.toSet()
     return all
-        .filterNot { it.isGroupSummary && it.groupKey in withChildren }
+        .filterNot { it.isGroupSummary && (it.groupKey in withChildren || it.text.isBlank() && it.packageName in apps) }
         .sortedByDescending { it.postTime }
         .groupBy { it.packageName }
         .map { (name, items) -> NotificationGroup(name, items) }
