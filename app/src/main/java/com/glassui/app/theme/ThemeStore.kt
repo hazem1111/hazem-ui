@@ -14,8 +14,12 @@ import kotlinx.serialization.json.Json
 
 private val Context.settings by preferencesDataStore("settings")
 private val ThemeKey = stringPreferencesKey("theme")
+private val DesignsKey = stringPreferencesKey("designs")
 private val EnabledKey = booleanPreferencesKey("enabled")
-private val json = Json { ignoreUnknownKeys = true }
+private val json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true // A choice from another version becomes the default one.
+}
 
 /** Remembers the look and the main switch across restarts. */
 class ThemeStore(private val data: DataStore<Preferences>) {
@@ -26,10 +30,22 @@ class ThemeStore(private val data: DataStore<Preferences>) {
             ?: Presets.CLEAR
     }.distinctUntilChanged()
 
+    /** Designs the user saved, oldest first. */
+    val designs: Flow<List<GlassTheme>> = data.data.map { prefs ->
+        prefs[DesignsKey]
+            ?.let { runCatching { json.decodeFromString<List<GlassTheme>>(it) }.getOrNull() }
+            ?.map { it.sanitized() }
+            .orEmpty()
+    }.distinctUntilChanged()
+
     val enabled: Flow<Boolean> = data.data.map { it[EnabledKey] ?: true }.distinctUntilChanged()
 
     suspend fun save(theme: GlassTheme) {
         data.edit { it[ThemeKey] = json.encodeToString(theme) }
+    }
+
+    suspend fun saveDesigns(designs: List<GlassTheme>) {
+        data.edit { it[DesignsKey] = json.encodeToString(designs) }
     }
 
     suspend fun setEnabled(enabled: Boolean) {

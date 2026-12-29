@@ -1,7 +1,7 @@
 package com.glassui.app.icons
 
 import androidx.compose.ui.graphics.vector.PathParser
-import com.glassui.app.controls.QuickTile
+import com.glassui.app.theme.Presets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 class GlyphTest {
     @Test
     fun everyIconParsesInsideItsGrid() {
-        for (glyph in Glyph.entries) for (part in glyph.parts) {
+        for (glyph in Glyph.entries) for (part in glyph.soft + glyph.line) {
             val box = PathParser().parsePathString(part.path).toPath().getBounds()
             assertTrue("$glyph $box", box.left >= 0f && box.top >= 0f)
             assertTrue("$glyph $box", box.right <= 24f && box.bottom <= 24f)
@@ -21,12 +21,14 @@ class GlyphTest {
     }
 
     @Test
-    fun groupHasEightThenTwentyTwoTiles() {
+    fun approvedOrderIsTheDefault() {
         assertEquals(
-            listOf("ROTATION", "AIRPLANE", "TORCH", "DATA", "HOTSPOT", "POWER_SAVE", "LOCATION", "DEVICES"),
-            QuickTile.short.map { it.name },
+            listOf(
+                "WIFI", "BLUETOOTH",
+                "ROTATION", "AIRPLANE", "TORCH", "DATA", "HOTSPOT", "POWER_SAVE", "LOCATION", "DEVICES",
+            ),
+            Presets.CLEAR.tiles.take(10).map { it.name },
         )
-        assertEquals(22, QuickTile.all.size)
-        assertEquals(QuickTile.short, QuickTile.all.take(8))
+        assertEquals(24, Presets.CLEAR.tiles.size)
     }
 }

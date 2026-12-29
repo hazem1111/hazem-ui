@@ -60,7 +60,7 @@ class QuickControlsTest {
 
     @Test
     fun everyTileDoesSomethingWithoutShizuku() {
-        for (tile in listOf(QuickTile.WIFI, QuickTile.BLUETOOTH) + QuickTile.all) {
+        for (tile in QuickTile.entries) {
             val result = press(tile, FakeShell(false))
             if (result is TileResult.OpenScreen) assertTrue("$tile", result.intents.isNotEmpty())
         }

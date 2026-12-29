@@ -1,15 +1,21 @@
 package com.glassui.app.theme
 
+import com.glassui.app.controls.QuickTile
 import kotlin.math.max
 import kotlinx.serialization.Serializable
-
-enum class BatteryStyle { PILL, CIRCLE, LIQUID }
 
 const val MAX_BLUR_DP = 60
 const val MAX_CORNER_DP = 40
 
 /** Below this the system icons under the bar show through. */
 const val MIN_BAR_ALPHA = 0.4f
+
+val ICON_SCALES = 0.75f..1.35f
+val LINE_WIDTHS = 1f..3.2f
+val COLUMNS = 3..5
+val BAR_SCALES = 0.85f..1.25f
+val NOTE_SCALES = 0.85f..1.25f
+val SPEEDS = 0.5f..1.5f
 
 /** Everything the user can change about how the glass looks. */
 @Serializable
@@ -28,6 +34,35 @@ data class GlassTheme(
     val followWallpaper: Boolean = false,
     /** False: icons open from the right half of the bar and notifications from the left half. */
     val swapSides: Boolean = false,
+    /** The icons shown, in order. The first two are the large ones; whatever is missing is hidden. */
+    val tiles: List<QuickTile> = QuickTile.entries,
+    val iconStyle: IconStyle = IconStyle.SOFT,
+    val iconScale: Float = 1f,
+    /** On the icons' 24-unit grid. */
+    val lineWidth: Float = 2.2f,
+    val tileShape: TileShape = TileShape.CIRCLE,
+    val layout: TileLayout = TileLayout.GROUP,
+    val columns: Int = 4,
+    val slider: SliderStyle = SliderStyle.THICK,
+    val header: HeaderStyle = HeaderStyle.NONE,
+    val texture: Texture = Texture.SMOOTH,
+    val edge: EdgeStyle = EdgeStyle.PLAIN,
+    val barShape: BarShape = BarShape.FULL,
+    val barScale: Float = 1f,
+    val net: NetStyle = NetStyle.BOLD,
+    val batteryAccent: Boolean = false,
+    val clockFont: ClockFont = ClockFont.BOLD,
+    val clockAtEnd: Boolean = false,
+    val camera: CameraStyle = CameraStyle.NONE,
+    val noteLayout: NoteLayout = NoteLayout.STACK,
+    val noteColour: NoteColour = NoteColour.GLASS,
+    val noteShape: TileShape = TileShape.SQUIRCLE,
+    val noteScale: Float = 1f,
+    val open: OpenStyle = OpenStyle.SPRING,
+    val enter: EnterStyle = EnterStyle.TOGETHER,
+    val press: PressStyle = PressStyle.SQUASH,
+    val clear: ClearStyle = ClearStyle.FADE,
+    val speed: Float = 1f,
 ) {
     fun sanitized() = copy(
         blurDp = blurDp.coerceIn(0, MAX_BLUR_DP),
@@ -36,19 +71,14 @@ data class GlassTheme(
         cornerDp = cornerDp.coerceIn(0, MAX_CORNER_DP),
         dim = dim.coerceIn(0f, 0.9f),
         barAlpha = barAlpha.coerceIn(MIN_BAR_ALPHA, 1f),
+        tiles = tiles.distinct(),
+        iconScale = iconScale.coerceIn(ICON_SCALES),
+        lineWidth = lineWidth.coerceIn(LINE_WIDTHS),
+        columns = columns.coerceIn(COLUMNS),
+        barScale = barScale.coerceIn(BAR_SCALES),
+        noteScale = noteScale.coerceIn(NOTE_SCALES),
+        speed = speed.coerceIn(SPEEDS),
     )
-}
-
-object Presets {
-    /** The design approved in the studio. */
-    val CLEAR = GlassTheme("clear")
-    val FROST = GlassTheme("frost", blurDp = 40, tintAlpha = 0.28f, shine = 0.4f)
-    val DARK =
-        GlassTheme("dark", blurDp = 36, tintArgb = 0xFF0B0F1A, tintAlpha = 0.45f, shine = 0.25f, barArgb = 0xFF0B0F1A)
-    val NEON = GlassTheme(
-        "neon", tintArgb = 0xFF6A2BFF, tintAlpha = 0.30f, shine = 0.8f, accentArgb = 0xFF45F0DF, barArgb = 0xFF1C0F45,
-    )
-    val all = listOf(CLEAR, FROST, DARK, NEON)
 }
 
 /** How to draw text on the glass so it can be read. [dim] is black laid over the backdrop. */
@@ -93,7 +123,7 @@ fun GlassTheme.withWallpaper(primary: Int?): GlassTheme {
 }
 
 /** The bar carries white text, so its colour must be dark. */
-private fun darkened(argb: Long): Long {
+internal fun darkened(argb: Long): Long {
     val scale = (0.2f / luma(argb).coerceAtLeast(0.2f))
     fun channel(shift: Int) = ((argb shr shift and 0xFF) * scale).toLong() shl shift
     return 0xFF000000L or channel(16) or channel(8) or channel(0)

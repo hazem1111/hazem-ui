@@ -12,7 +12,6 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.drawable.Icon
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -23,21 +22,9 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.glassui.app.R
 import com.glassui.app.controls.ControlsState
@@ -54,14 +41,12 @@ import com.glassui.app.panel.Panel
 import com.glassui.app.panel.PanelEvent
 import com.glassui.app.panel.PanelPage
 import com.glassui.app.panel.PanelState
-import com.glassui.app.status.StatusBar
 import com.glassui.app.status.StatusModel
 import com.glassui.app.status.StatusSource
 import com.glassui.app.theme.GlassTheme
 import com.glassui.app.theme.Presets
 import com.glassui.app.theme.ThemeStore
 import com.glassui.app.theme.withWallpaper
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,8 +64,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private val PullDistance = 20.dp
 
 /** Owns the glass status bar and the glass panel. */
 class GlassAccessibilityService : AccessibilityService() {
@@ -221,6 +204,7 @@ class GlassAccessibilityService : AccessibilityService() {
         val navHeight = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
         val density = resources.displayMetrics.density
         screenKey = currentScreenKey()
+        val camera = insets.displayCutout?.let(::cameraHole)
         bar = OverlayWindow(this, barHeight, focusable = false) {
             val theme by theme.collectAsState()
             val status by status.collectAsState()
@@ -229,6 +213,7 @@ class GlassAccessibilityService : AccessibilityService() {
                 theme,
                 status,
                 groups.mapNotNull { it.items.first().icon }.take(3),
+                camera = camera,
                 onTaken = {
                     systemPanelOpening = true
                     closeSystemPanel()
@@ -464,50 +449,3 @@ class GlassAccessibilityService : AccessibilityService() {
 }
 
 private fun WallpaperColors.primaryArgb() = primaryColor.toArgb()
-
-/**
- * [onTaken] is called when Android moved the touch to its own status bar, which it does with every
- * quick swipe from the top. Its panel is then opening too, and the caller has to close it.
- */
-@Composable
-fun GlassBar(
-    theme: GlassTheme,
-    status: StatusModel,
-    icons: List<Icon>,
-    onTaken: () -> Unit = {},
-    onPull: (PanelPage) -> Unit,
-) {
-    val pull by rememberUpdatedState(onPull)
-    val taken by rememberUpdatedState(onTaken)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color(theme.barArgb).copy(alpha = theme.barAlpha))
-            .background(
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = theme.shine * 0.18f), Color.Transparent)),
-            )
-            .pointerInput(theme.swapSides) {
-                // Not detectVerticalDragGestures: that ignores a flick whose only movement comes with the release.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val page = pageForPull(down.position.x, size.width.toFloat(), theme.swapSides)
-                    var opened = false
-                    do {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        // Compose reports a cancelled touch as a release that is already consumed.
-                        val takenBySystem = !change.pressed && change.isConsumed
-                        val moved = change.position - down.position
-                        val pulled = moved.y >= PullDistance.toPx() && moved.y > abs(moved.x)
-                        if (takenBySystem) taken()
-                        if (!opened && (pulled || takenBySystem)) {
-                            opened = true
-                            pull(page)
-                        }
-                    } while (change.pressed)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        StatusBar(status, theme.battery, icons = icons)
-    }
-}

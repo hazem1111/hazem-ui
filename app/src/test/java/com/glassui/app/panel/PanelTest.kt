@@ -1,11 +1,17 @@
 package com.glassui.app.panel
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,7 +24,14 @@ import androidx.compose.ui.test.swipeUp
 import com.glassui.app.controls.QuickTile
 import com.glassui.app.notifications.GlassNotification
 import com.glassui.app.notifications.NotificationGroup
+import com.glassui.app.theme.ClearStyle
+import com.glassui.app.theme.NoteLayout
+import com.glassui.app.theme.PressStyle
 import com.glassui.app.theme.Presets
+import com.glassui.app.theme.SliderStyle
+import com.glassui.app.theme.TileLayout
+import com.glassui.app.theme.hideTile
+import com.glassui.app.theme.moveTile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -131,6 +144,65 @@ class PanelTest {
         compose.onNodeWithContentDescription("الإشعارات").performClick()
         compose.onNodeWithText("واجهة سامسونج").performClick()
         assertEquals(listOf(PanelEvent.ShowPage(PanelPage.NOTIFICATIONS), PanelEvent.UseSamsung), events)
+    }
+
+    @Test
+    fun everyLayoutShowsTheChosenIconsInOrderAndTheyWork() {
+        var theme by mutableStateOf(Presets.CLEAR)
+        compose.setContent { Panel(PanelState(PanelPage.CONTROLS), theme, { events += it }) }
+        for (layout in TileLayout.entries) for (press in PressStyle.entries) {
+            theme = Presets.CLEAR.moveTile(4, 0).hideTile(QuickTile.AIRPLANE).copy(layout = layout, press = press)
+            compose.waitForIdle()
+            events.clear()
+            compose.onAllNodesWithText("طيران").assertCountEquals(0)
+            compose.onAllNodesWithContentDescription("طيران").assertCountEquals(0)
+            // The first icon of the order is large, so its name is always visible.
+            compose.onNodeWithText("كشاف").performClick()
+            assertEquals("$layout $press", listOf<PanelEvent>(PanelEvent.Press(QuickTile.TORCH)), events)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w411dp-h891dp")
+    fun brightnessAndVolumeStayInReachUnderManyIcons() {
+        var theme by mutableStateOf(Presets.CLEAR)
+        compose.setContent { Panel(PanelState(PanelPage.CONTROLS), theme, { events += it }) }
+        for (layout in TileLayout.entries) {
+            theme = Presets.CLEAR.copy(layout = layout)
+            compose.onNodeWithContentDescription("الصوت").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun everySliderStyleFollowsTheFinger() {
+        var theme by mutableStateOf(Presets.CLEAR)
+        compose.setContent { Panel(PanelState(PanelPage.CONTROLS), theme, { events += it }) }
+        for (style in SliderStyle.entries) {
+            theme = Presets.CLEAR.copy(slider = style)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("السطوع").performTouchInput {
+                click(if (style == SliderStyle.VERTICAL) Offset(center.x, height * 0.2f) else Offset(width * 0.2f, center.y))
+            }
+            assertEquals("$style", 0.8f, events.filterIsInstance<PanelEvent.Brightness>().last().fraction, 0.03f)
+        }
+    }
+
+    @Test
+    fun separateCardsShowEveryMessageAndEveryEffectDismisses() {
+        var theme by mutableStateOf(Presets.CLEAR)
+        val group = NotificationGroup("app", listOf(note("1"), note("2")))
+        compose.setContent {
+            key(theme) { Panel(PanelState(PanelPage.NOTIFICATIONS, groups = listOf(group)), theme, { events += it }) }
+        }
+        for (layout in listOf(NoteLayout.CARD, NoteLayout.LINE)) for (clear in ClearStyle.entries) {
+            theme = Presets.CLEAR.copy(noteLayout = layout, clear = clear)
+            compose.waitForIdle()
+            events.clear()
+            compose.onNodeWithText("عنوان 2").assertIsDisplayed()
+            compose.onAllNodesWithTag("notification")[1].performTouchInput { swipeLeft() }
+            compose.waitForIdle()
+            assertEquals("$layout $clear", listOf<PanelEvent>(PanelEvent.Dismiss("2")), events)
+        }
     }
 
     @Test

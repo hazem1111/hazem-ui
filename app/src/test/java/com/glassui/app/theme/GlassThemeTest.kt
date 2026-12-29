@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.glassui.app.controls.QuickTile
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -34,7 +35,7 @@ class GlassThemeTest {
     @Test
     fun savedThemeRoundTrips() = runBlocking {
         val store = ThemeStore(dataStore())
-        val mine = Presets.NEON.copy(id = "custom", blurDp = 12)
+        val mine = Presets.CITY.copy(id = "custom", blurDp = 12)
         store.save(mine)
         assertEquals(mine, store.theme.first())
     }
@@ -57,6 +58,58 @@ class GlassThemeTest {
         }
     }
 
+    /** What version 0.2 saved, plus a choice that this version does not know. */
+    @Test
+    fun designFromAnotherVersionKeepsWhatItCan() = runBlocking {
+        val data = dataStore()
+        data.edit {
+            it[stringPreferencesKey("theme")] = """{"id":"custom","cornerDp":11,"battery":"LIQUID","net":"FROM_THE_FUTURE"}"""
+        }
+        with(ThemeStore(data).theme.first()) {
+            assertEquals(11, cornerDp)
+            assertEquals(BatteryStyle.LIQUID, battery)
+            assertEquals(NetStyle.BOLD, net)
+            assertEquals(QuickTile.entries.toList(), tiles)
+        }
+    }
+
+    @Test
+    fun savedDesignsRoundTrip() = runBlocking {
+        val store = ThemeStore(dataStore())
+        assertEquals(emptyList<GlassTheme>(), store.designs.first())
+        store.saveDesigns(Presets.all)
+        assertEquals(Presets.all, store.designs.first())
+    }
+
+    @Test
+    fun iconsCanBeMovedHiddenAndBroughtBack() {
+        val theme = Presets.CLEAR
+        val moved = theme.moveTile(4, 0)
+        assertEquals(listOf(QuickTile.TORCH, QuickTile.WIFI), moved.tiles.take(2))
+        assertEquals(theme.tiles.toSet(), moved.tiles.toSet())
+        assertEquals(theme, theme.moveTile(0, 99))
+        val hidden = theme.hideTile(QuickTile.NFC)
+        assertFalse(QuickTile.NFC in hidden.tiles)
+        assertEquals(QuickTile.NFC, hidden.showTile(QuickTile.NFC).tiles.last())
+    }
+
+    @Test
+    fun wearingALookKeepsTheIconOrderAndSides() {
+        val mine = Presets.CLEAR.moveTile(0, 5).copy(swapSides = true, clockAtEnd = true)
+        for (look in Presets.all) with(mine.wearing(look)) {
+            assertEquals(mine.tiles, tiles)
+            assertTrue(swapSides && clockAtEnd)
+            assertEquals(look.iconStyle, iconStyle)
+        }
+        assertEquals(mine.tiles, mine.surprise().tiles)
+    }
+
+    @Test
+    fun barsAreDarkEnoughForWhiteText() {
+        for (look in Presets.all) assertTrue(look.id, luma(look.barArgb) <= 0.3f)
+        for (glass in Glass.entries) assertTrue("$glass", luma(glass.applyTo(Presets.CLEAR).barArgb) <= 0.3f)
+    }
+
     @Test
     fun enabledIsRemembered() = runBlocking {
         val store = ThemeStore(dataStore())
@@ -68,7 +121,7 @@ class GlassThemeTest {
     /** White text needs what is behind it to stay at or below sRGB 0.46 for 4.5:1 contrast. */
     @Test
     fun textStaysReadableOverAnyBackdrop() {
-        for (preset in Presets.all) {
+        for (preset in Presets.all + Glass.entries.map { it.applyTo(Presets.CLEAR) }) {
             for (step in 0..10) {
                 val backdrop = step / 10f
                 val look = readableLook(preset, backdrop)

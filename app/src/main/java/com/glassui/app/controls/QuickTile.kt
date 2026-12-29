@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.glassui.app.R
 import com.glassui.app.icons.Glyph
 
+/** Everything the panel can show, in the approved order. */
 enum class QuickTile(@param:StringRes val label: Int, val glyph: Glyph) {
     WIFI(R.string.tile_wifi, Glyph.WIFI),
     BLUETOOTH(R.string.tile_bluetooth, Glyph.BLUETOOTH),
@@ -29,13 +30,4 @@ enum class QuickTile(@param:StringRes val label: Int, val glyph: Glyph) {
     NFC(R.string.tile_nfc, Glyph.NFC),
     SETTINGS(R.string.tile_settings, Glyph.SETTINGS),
     POWER(R.string.tile_power, Glyph.POWER),
-    ;
-
-    companion object {
-        /** Everything in the expanding group, in order. Wi-Fi and Bluetooth have their own capsules. */
-        val all = entries - setOf(WIFI, BLUETOOTH)
-
-        /** What the group shows before it is expanded. */
-        val short = all.take(8)
-    }
 }

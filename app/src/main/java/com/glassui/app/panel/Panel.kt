@@ -1,6 +1,8 @@
 package com.glassui.app.panel
 
+import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,9 +52,16 @@ import com.glassui.app.controls.QuickTile
 import com.glassui.app.notifications.NotificationGroup
 import com.glassui.app.status.StatusBar
 import com.glassui.app.status.StatusModel
+import com.glassui.app.status.currentTime
 import com.glassui.app.theme.GlassTheme
+import com.glassui.app.theme.HeaderStyle
+import com.glassui.app.theme.OpenStyle
 import com.glassui.app.theme.glass
 import com.glassui.app.theme.readableLook
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 enum class PanelPage {
@@ -103,12 +114,20 @@ fun Panel(
     val look = readableLook(theme, state.backdrop.luma, state.backdrop.blurred)
     val ink = if (look.darkText) Color(0xFF14161F) else Color.White
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(state.shown) {
-        if (state.shown) progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+    LaunchedEffect(state.shown, theme.open) {
+        if (state.shown) {
+            val speed = theme.speed
+            if (theme.open == OpenStyle.SPRING) progress.animateTo(1f, spring(0.82f, 380f * speed * speed))
+            else progress.animateTo(1f, tween((420 / speed).toInt(), easing = EaseOutCubic))
+        }
         else progress.animateTo(0f, tween(PANEL_EXIT_MS))
     }
-    Box(modifier.fillMaxSize().panelGestures(state.page, onEvent)) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }) {
+    val pours = theme.open == OpenStyle.POUR
+    Box(
+        modifier.fillMaxSize().panelGestures(state.page, onEvent)
+            .then(if (pours) Modifier.pouring { progress.value } else Modifier),
+    ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (pours) 1f else progress.value.coerceIn(0f, 1f) }) {
             state.backdrop.image?.let {
                 Image(
                     it, null, Modifier.fillMaxSize(),
@@ -119,19 +138,27 @@ fun Panel(
         }
         Column(
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = progress.value.coerceIn(0f, 1f)
-                translationY = (progress.value - 1f) * 72.dp.toPx()
+                if (!pours) alpha = progress.value.coerceIn(0f, 1f)
+                if (theme.open == OpenStyle.SPRING) translationY = (progress.value - 1f) * 72.dp.toPx()
+                if (theme.open == OpenStyle.ZOOM) {
+                    scaleX = 1.12f - 0.12f * progress.value
+                    scaleY = scaleX
+                }
             },
         ) {
             Box(Modifier.fillMaxWidth().height(barHeight), contentAlignment = Alignment.Center) {
-                StatusBar(state.status, theme.battery, color = ink)
+                StatusBar(state.status, theme, color = ink)
             }
+            if (theme.header != HeaderStyle.NONE) Header(theme, state.groups.sumOf { it.items.size }, ink)
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)) {
-                when (state.page) {
-                    PanelPage.CONTROLS ->
-                        ControlsPage(state.controls, state.status.wifiLevel != null, theme, ink, onEvent)
-                    PanelPage.NOTIFICATIONS ->
-                        NotificationsPage(state.groups, state.notificationsReady, theme, ink, onEvent)
+                val entrance = Entrance(theme.enter, theme.speed, state.shown)
+                CompositionLocalProvider(LocalEntrance provides entrance) {
+                    when (state.page) {
+                        PanelPage.CONTROLS ->
+                            ControlsPage(state.controls, state.status.wifiLevel != null, theme, ink, onEvent)
+                        PanelPage.NOTIFICATIONS ->
+                            NotificationsPage(state.groups, state.notificationsReady, theme, ink, onEvent)
+                    }
                 }
             }
             Footer(state.page, theme, ink, onEvent)
@@ -141,6 +168,30 @@ fun Panel(
 }
 
 const val PANEL_EXIT_MS = 160
+
+@Composable
+private fun Header(theme: GlassTheme, waiting: Int, ink: Color) = Row(
+    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (theme.header == HeaderStyle.CLOCK) {
+        Text(currentTime(theme.clockFont), color = ink, fontSize = 40.sp, fontWeight = FontWeight.Light)
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
+        Text(SimpleDateFormat(pattern, Locale.getDefault()).format(Date()), color = ink, fontSize = 14.sp)
+    } else {
+        val morning = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in 4..11
+        Text(
+            stringResource(if (morning) R.string.morning else R.string.evening),
+            color = ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            if (waiting == 0) stringResource(R.string.no_notifications)
+            else stringResource(R.string.waiting_count, waiting.toString()),
+            color = ink, fontSize = 14.sp,
+        )
+    }
+}
 
 /** Swipe up or tap an empty place to close, swipe sideways to change page. */
 @Composable

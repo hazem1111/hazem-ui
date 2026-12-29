@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -42,14 +48,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassui.app.R
 import com.glassui.app.notifications.GlassNotification
 import com.glassui.app.notifications.NotificationGroup
 import com.glassui.app.status.NotificationIcon
+import com.glassui.app.theme.ClearStyle
 import com.glassui.app.theme.GlassTheme
+import com.glassui.app.theme.NoteColour
+import com.glassui.app.theme.NoteLayout
+import com.glassui.app.theme.accent
 import com.glassui.app.theme.glass
+import com.glassui.app.theme.inkOn
+import com.glassui.app.theme.shape
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
@@ -76,24 +90,29 @@ fun NotificationsPage(
     }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     val list = rememberLazyListState()
+    val compact = theme.noteLayout == NoteLayout.LINE
+    val stacked = theme.noteLayout == NoteLayout.STACK
+    val order = groups.flatMap { it.items }.map { it.key }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        if (compact) Modifier.padding(vertical = 12.dp).fillMaxWidth()
+            .glass(theme, RoundedCornerShape(theme.cornerDp.dp))
+        else Modifier.fillMaxSize(),
         list,
-        contentPadding = PaddingValues(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        contentPadding = PaddingValues(vertical = if (compact) 4.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 9.dp),
         // While everything fits, vertical drags belong to the panel, which closes on a swipe up.
         userScrollEnabled = list.canScrollForward || list.canScrollBackward,
     ) {
         for (group in groups) {
-            val open = group.packageName in expanded
+            val open = !stacked || group.packageName in expanded
             val shown = if (open) group.items else group.items.take(1)
             items(shown, key = { it.key }) { item ->
                 val first = item.key == group.items.first().key
                 NotificationCard(
                     item, theme, ink, onEvent,
-                    Modifier.animateItem(),
+                    Modifier.animateItem().entering(order.indexOf(item.key)),
                     toggleLabel = when {
-                        !first || group.items.size < 2 -> null
+                        !stacked || !first || group.items.size < 2 -> null
                         open -> stringResource(R.string.show_less)
                         else -> stringResource(R.string.more_count, group.items.size - 1)
                     },
@@ -105,7 +124,10 @@ fun NotificationsPage(
         }
         if (groups.any { group -> group.items.any { it.clearable } }) {
             item(key = "clear-all") {
-                Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxWidth().animateItem().padding(vertical = if (compact) 6.dp else 0.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Chip(stringResource(R.string.clear_all), theme, ink) { onEvent(PanelEvent.ClearAll) }
                 }
             }
@@ -123,17 +145,32 @@ private fun NotificationCard(
     toggleLabel: String?,
     onToggle: () -> Unit,
 ) {
+    val compact = theme.noteLayout == NoteLayout.LINE
+    val shape = RoundedCornerShape(theme.cornerDp.dp)
+    val app = appColor(item.packageName)
+    val leaving = remember { Animatable(0f) }
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val limit = with(LocalDensity.current) { DismissDistance.toPx() }
     val clear = stringResource(R.string.clear_all)
+    val mono = theme.noteColour == NoteColour.MONO
     Row(
         modifier
             .testTag("notification")
             .fillMaxWidth()
             .graphicsLayer {
                 translationX = offset.value
-                alpha = 1f - (abs(offset.value) / (limit * 4)).coerceAtMost(0.8f)
+                val gone = leaving.value
+                alpha = (1f - (abs(offset.value) / (limit * 4)).coerceAtMost(0.8f)) * (1f - gone)
+                if (theme.clear == ClearStyle.SHRINK) {
+                    scaleX = 1f - 0.8f * gone
+                    scaleY = scaleX
+                }
+                if (theme.clear == ClearStyle.MELT && gone > 0f) {
+                    scaleX = 1f + 0.15f * gone
+                    scaleY = 1f - 0.5f * gone
+                    renderEffect = BlurEffect(gone * 24.dp.toPx(), gone * 24.dp.toPx(), TileMode.Decal)
+                }
             }
             .draggable(
                 rememberDraggableState { delta ->
@@ -143,14 +180,27 @@ private fun NotificationCard(
                 Orientation.Horizontal,
                 onDragStopped = {
                     if (item.clearable && abs(offset.value) > limit) {
-                        offset.animateTo(sign(offset.value) * limit * 5, tween(180))
+                        if (theme.clear == ClearStyle.FADE) {
+                            offset.animateTo(sign(offset.value) * limit * 5, tween((180 / theme.speed).toInt()))
+                        } else leaving.animateTo(1f, tween((300 / theme.speed).toInt()))
                         onEvent(PanelEvent.Dismiss(item.key))
                     } else {
                         offset.animateTo(0f, spring(dampingRatio = 0.6f))
                     }
                 },
             )
-            .glass(theme, RoundedCornerShape(theme.cornerDp.dp))
+            .then(if (compact) Modifier else Modifier.glass(theme, shape))
+            .then(
+                when (theme.noteColour) {
+                    NoteColour.TINT -> Modifier.background(app.copy(alpha = 0.5f))
+                    NoteColour.EDGE -> Modifier.drawBehind {
+                        val width = 4.dp.toPx()
+                        val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                        drawRect(app, Offset(x, 0f), Size(width, size.height))
+                    }
+                    NoteColour.GLASS, NoteColour.MONO -> Modifier
+                },
+            )
             .clickable { onEvent(PanelEvent.Open(item.key)) }
             .semantics {
                 if (item.clearable) {
@@ -162,17 +212,22 @@ private fun NotificationCard(
                     )
                 }
             }
-            .padding(13.dp),
+            .padding(horizontal = 13.dp, vertical = if (compact) 8.dp else 13.dp),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(appColor(item.packageName)),
+            Modifier.size(if (compact) 26.dp else 38.dp).clip(theme.noteShape.shape)
+                .background(if (mono) theme.accent else app),
             contentAlignment = Alignment.Center,
         ) {
-            if (item.icon != null) NotificationIcon(item.icon, Color.White, 22.dp)
-            else Text(item.appName.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+            val iconInk = if (mono) inkOn(theme.accentArgb) else Color.White
+            if (item.icon != null) NotificationIcon(item.icon, iconInk, if (compact) 16.dp else 22.dp)
+            else Text(item.appName.take(1), color = iconInk, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale * theme.noteScale),
+        ) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.title, Modifier.weight(1f), color = ink, fontSize = 15.sp,
@@ -188,7 +243,7 @@ private fun NotificationCard(
             if (item.text.isNotBlank()) {
                 Text(
                     item.text, color = ink.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 19.sp,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    maxLines = if (compact) 1 else 3, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (item.canReply || toggleLabel != null) {
@@ -199,7 +254,7 @@ private fun NotificationCard(
                     if (toggleLabel != null) Chip(toggleLabel, theme, ink, onToggle)
                 }
             }
-        }
+        } }
     }
 }
 

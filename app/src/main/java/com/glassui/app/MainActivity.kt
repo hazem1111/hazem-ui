@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,21 +72,23 @@ private fun MainScreen(store: ThemeStore) {
         delay(150)
         edited?.let { store.save(it) }
     }
+    val designs by store.designs.collectAsStateWithLifecycle(emptyList())
+    val setup = @Composable { SetupScreen(granted, { request(context, it) }, { openAppInfo(context) }) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
         Toggle(R.string.show_glass, enabled) { on -> scope.launch { store.setEnabled(on) } }
-        val setup = @Composable {
-            SetupScreen(granted, { request(context, it) }, { openAppInfo(context) })
-        }
-        val studio = @Composable {
-            (edited ?: saved)?.let { theme -> StudioScreen(theme) { edited = it } }
-        }
         // Whatever still needs the user comes first.
-        if (nextStep(granted) != null) setup() else studio()
-        HorizontalDivider()
-        if (nextStep(granted) != null) studio() else setup()
+        if (nextStep(granted) != null) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { setup() }
+        } else {
+            (edited ?: saved)?.let { theme ->
+                StudioScreen(
+                    theme, designs, { edited = it }, { scope.launch { store.saveDesigns(it) } },
+                    Modifier.weight(1f), setup,
+                )
+            }
+        }
     }
 }
