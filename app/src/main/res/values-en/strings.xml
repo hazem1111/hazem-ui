@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hazem UI</string>
+    <string name="accessibility_description">Draws the glass status bar and notification panel above the system UI. It does not read your screen content or use the internet.</string>
+    <string name="trial_panel_title">Glass panel</string>
+    <string name="trial_panel_hint">Swipe up or press back to close</string>
+    <string name="close">Close</string>
+    <string name="trial_title">Trial build</string>
+    <string name="service_on">Service is on</string>
+    <string name="service_off">Service is off</string>
+    <string name="open_accessibility">Open accessibility settings</string>
+    <string name="open_app_info">Open app info</string>
+    <string name="restricted_hint">If the option is locked: App info → ⋮ → Allow restricted settings, then come back and turn the service on.</string>
+    <string name="show_glass">Show the glass UI</string>
+    <string name="bar_opacity">Bar opacity: %1$d%%</string>
+    <string name="blur_amount">Blur: %1$d</string>
+    <string name="blur_supported">System allows blur: yes</string>
+    <string name="blur_unsupported">System allows blur: no</string>
 </resources>

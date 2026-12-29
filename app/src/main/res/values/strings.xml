@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hazem UI</string>
+    <string name="accessibility_description">يرسم شريط الحالة ولوحة الإشعارات الزجاجية فوق واجهة النظام. لا يقرأ محتوى شاشتك، ولا يتصل بالإنترنت.</string>
+    <string name="trial_panel_title">اللوحة الزجاجية</string>
+    <string name="trial_panel_hint">اسحب للأعلى أو اضغط رجوع للإغلاق</string>
+    <string name="close">إغلاق</string>
+    <string name="trial_title">نسخة تجريبية</string>
+    <string name="service_on">الخدمة شغّالة</string>
+    <string name="service_off">الخدمة متوقفة</string>
+    <string name="open_accessibility">افتح إعدادات إمكانية الوصول</string>
+    <string name="open_app_info">افتح معلومات التطبيق</string>
+    <string name="restricted_hint">إذا كان الخيار مقفولاً: معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة، ثم ارجع وفعّل الخدمة.</string>
+    <string name="show_glass">إظهار الواجهة الزجاجية</string>
+    <string name="bar_opacity">عتامة الشريط: %1$d%%</string>
+    <string name="blur_amount">الضبابية: %1$d</string>
+    <string name="blur_supported">النظام يسمح بالضبابية: نعم</string>
+    <string name="blur_unsupported">النظام يسمح بالضبابية: لا</string>
 </resources>
