@@ -18,6 +18,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** The blur hides detail anyway, so working on a small picture costs nothing and is much faster. */
 private const val SHRINK = 10
 
+/** The panel waits for the picture, so this is also the longest delay before it opens. */
+private const val CAPTURE_TIMEOUT_MS = 1_000L
+
 /**
  * A blurred picture of the screen, for phones where the system does not allow window blur.
  *
@@ -25,7 +28,7 @@ private const val SHRINK = 10
  * empty backdrop when the system refuses, and the panel then draws a darker sheet.
  */
 suspend fun AccessibilityService.captureBackdrop(blurPx: Int): Backdrop =
-    withTimeoutOrNull(700) {
+    withTimeoutOrNull(CAPTURE_TIMEOUT_MS) {
         val small = takeSmallScreenshot() ?: return@withTimeoutOrNull null
         withContext(Dispatchers.Default) {
             val width = small.width
@@ -40,7 +43,7 @@ suspend fun AccessibilityService.captureBackdrop(blurPx: Int): Backdrop =
                 averageLuma(blurred),
             )
         }
-    } ?: Backdrop()
+    } ?: Backdrop(blurred = false)
 
 private suspend fun AccessibilityService.takeSmallScreenshot(): Bitmap? =
     suspendCancellableCoroutine { waiting ->

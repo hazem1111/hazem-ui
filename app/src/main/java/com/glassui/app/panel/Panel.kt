@@ -75,7 +75,7 @@ sealed interface PanelEvent {
 }
 
 /** What is behind the glass when the system cannot blur the window itself. */
-data class Backdrop(val image: ImageBitmap? = null, val luma: Float? = null)
+data class Backdrop(val image: ImageBitmap? = null, val luma: Float? = null, val blurred: Boolean = true)
 
 data class PanelState(
     val page: PanelPage = PanelPage.CONTROLS,
@@ -100,7 +100,7 @@ fun Panel(
     barHeight: Dp = 32.dp,
     bottomInset: Dp = 0.dp,
 ) {
-    val look = readableLook(theme, state.backdrop.luma)
+    val look = readableLook(theme, state.backdrop.luma, state.backdrop.blurred)
     val ink = if (look.darkText) Color(0xFF14161F) else Color.White
     val progress = remember { Animatable(0f) }
     LaunchedEffect(state.shown) {

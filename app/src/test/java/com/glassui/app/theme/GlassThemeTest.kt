@@ -88,6 +88,11 @@ class GlassThemeTest {
         assertEquals(readableLook(Presets.CLEAR, 1f), readableLook(Presets.CLEAR, null))
 
     @Test
+    fun withoutAnyBlurTheSheetIsNearlySolid() {
+        for (preset in Presets.all) assertTrue(readableLook(preset, null, blurred = false).dim >= 0.85f)
+    }
+
+    @Test
     fun blurKeepsFlatColourAndSpreadsEdges() {
         val flat = IntArray(64) { 0xFF336699.toInt() }
         assertArrayEquals(flat, boxBlur(flat, 8, 8, 3))

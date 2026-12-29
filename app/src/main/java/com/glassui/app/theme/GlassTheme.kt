@@ -22,7 +22,7 @@ data class GlassTheme(
     val accentArgb: Long = 0xFFFFFFFF,
     val cornerDp: Int = 27,
     val dim: Float = 0.12f,
-    val barAlpha: Float = 0.85f,
+    val barAlpha: Float = 0.92f,
     val barArgb: Long = 0xFF16203A,
     val battery: BatteryStyle = BatteryStyle.PILL,
     val followWallpaper: Boolean = false,
@@ -71,10 +71,14 @@ fun surfaceLuma(theme: GlassTheme, backdrop: Float, dim: Float): Float {
     return tinted * (1 - shine) + shine
 }
 
+/** Without blur, sharp shapes behind the glass would run into the text. */
+private const val UNBLURRED_DIM = 0.88f
+
 /** [backdrop] is the average brightness behind the glass, or null when it is not known. */
-fun readableLook(theme: GlassTheme, backdrop: Float?): ReadableLook {
+fun readableLook(theme: GlassTheme, backdrop: Float?, blurred: Boolean = true): ReadableLook {
     val behind = backdrop ?: 1f
     val floor = surfaceLuma(theme, 0f, 0f)
+    if (!blurred) return ReadableLook(UNBLURRED_DIM, darkText = floor > MAX_LUMA_FOR_WHITE_TEXT)
     if (floor > MAX_LUMA_FOR_WHITE_TEXT) return ReadableLook(dim = 0f, darkText = true)
     val span = surfaceLuma(theme, behind, 0f) - floor
     val needed = if (span <= 0f) 0f else 1 - (MAX_LUMA_FOR_WHITE_TEXT - floor) / span

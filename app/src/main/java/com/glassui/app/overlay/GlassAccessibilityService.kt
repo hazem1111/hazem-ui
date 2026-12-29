@@ -24,7 +24,8 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -60,6 +61,7 @@ import com.glassui.app.theme.GlassTheme
 import com.glassui.app.theme.Presets
 import com.glassui.app.theme.ThemeStore
 import com.glassui.app.theme.withWallpaper
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +109,9 @@ class GlassAccessibilityService : AccessibilityService() {
 
     /** Until then the panel trusts the last tap, because the system takes a moment to follow it. */
     private var holdReadsUntil = 0L
+
+    /** Android took the swipe that opened our panel, so its own panel is open or opening below ours. */
+    private var systemPanelOpening = false
 
     private val lockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -185,6 +190,7 @@ class GlassAccessibilityService : AccessibilityService() {
             val systemBlurs = windowManager().isCrossWindowBlurEnabled
             backdrop.value = if (systemBlurs) Backdrop() else captureBackdrop(blurPx(theme.value))
             panel?.show()
+            closeSystemPanel()
         }
         panelShown.value = true
         while (currentCoroutineContext().isActive) {
@@ -195,10 +201,17 @@ class GlassAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun closePanel() {
+        // The finger may have finished opening it after the first attempt.
+        closeSystemPanel()
+        systemPanelOpening = false
         panelShown.value = false
         if (panel?.isShowing == true) delay(PANEL_EXIT_MS.toLong())
         panel?.hide()
         backdrop.value = Backdrop()
+    }
+
+    private fun closeSystemPanel() {
+        if (systemPanelOpening) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
     }
 
     private fun createWindows() {
@@ -212,8 +225,17 @@ class GlassAccessibilityService : AccessibilityService() {
             val theme by theme.collectAsState()
             val status by status.collectAsState()
             val groups by NotificationRepository.groups.collectAsState()
-            GlassBar(theme, status, groups.mapNotNull { it.items.first().icon }.take(3)) {
-                OverlayState.page.value = it
+            GlassBar(
+                theme,
+                status,
+                groups.mapNotNull { it.items.first().icon }.take(3),
+                onTaken = {
+                    systemPanelOpening = true
+                    closeSystemPanel()
+                },
+            ) {
+                // The bar may be leaving the screen, which also cancels a touch.
+                if (shouldShowBar(enabled.value, locked.value, statusBarVisible.value)) OverlayState.page.value = it
             }
         }
         panel = OverlayWindow(
@@ -387,6 +409,7 @@ class GlassAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (scope == null) return
         refreshLocked()
+        closeSystemPanel() // Its window has just changed, so this is when it finished opening.
         addSentinel() // The permission may have been granted since the last event.
         rebuildIfScreenChanged() // After a restart the system bar appears later than this service.
     }
@@ -442,14 +465,20 @@ class GlassAccessibilityService : AccessibilityService() {
 
 private fun WallpaperColors.primaryArgb() = primaryColor.toArgb()
 
+/**
+ * [onTaken] is called when Android moved the touch to its own status bar, which it does with every
+ * quick swipe from the top. Its panel is then opening too, and the caller has to close it.
+ */
 @Composable
 fun GlassBar(
     theme: GlassTheme,
     status: StatusModel,
     icons: List<Icon>,
+    onTaken: () -> Unit = {},
     onPull: (PanelPage) -> Unit,
 ) {
     val pull by rememberUpdatedState(onPull)
+    val taken by rememberUpdatedState(onTaken)
     Box(
         Modifier
             .fillMaxSize()
@@ -458,22 +487,23 @@ fun GlassBar(
                 Brush.verticalGradient(listOf(Color.White.copy(alpha = theme.shine * 0.18f), Color.Transparent)),
             )
             .pointerInput(theme.swapSides) {
-                var x = 0f
-                var travelled = 0f
-                var fired = false
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        x = it.x
-                        travelled = 0f
-                        fired = false
-                    },
-                ) { change, amount ->
-                    change.consume()
-                    travelled += amount
-                    if (!fired && travelled >= PullDistance.toPx()) {
-                        fired = true
-                        pull(pageForPull(x, size.width.toFloat(), theme.swapSides))
-                    }
+                // Not detectVerticalDragGestures: that ignores a flick whose only movement comes with the release.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val page = pageForPull(down.position.x, size.width.toFloat(), theme.swapSides)
+                    var opened = false
+                    do {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        // Compose reports a cancelled touch as a release that is already consumed.
+                        val takenBySystem = !change.pressed && change.isConsumed
+                        val moved = change.position - down.position
+                        val pulled = moved.y >= PullDistance.toPx() && moved.y > abs(moved.x)
+                        if (takenBySystem) taken()
+                        if (!opened && (pulled || takenBySystem)) {
+                            opened = true
+                            pull(page)
+                        }
+                    } while (change.pressed)
                 }
             },
         contentAlignment = Alignment.Center,
