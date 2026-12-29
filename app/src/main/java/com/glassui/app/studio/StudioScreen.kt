@@ -34,8 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,6 +84,8 @@ import com.glassui.app.theme.NetStyle
 import com.glassui.app.theme.NoteColour
 import com.glassui.app.theme.NoteLayout
 import com.glassui.app.theme.OpenStyle
+import com.glassui.app.theme.PageStyle
+import com.glassui.app.theme.PopupStyle
 import com.glassui.app.theme.Presets
 import com.glassui.app.theme.PressStyle
 import com.glassui.app.theme.SPEEDS
@@ -169,6 +171,7 @@ fun StudioScreen(
                 for (item in Tab.entries) {
                     FilterChip(tab == item, {
                         tab = item
+                        preview.details = null
                         item.page?.let {
                             preview.page = it
                             preview.open = true
@@ -190,7 +193,7 @@ fun StudioScreen(
                         Tab.GLASS -> GlassTab(theme, ::edit)
                         Tab.BAR -> BarTab(theme, ::edit)
                         Tab.NOTES -> Notes(theme, ::edit)
-                        Tab.MOTION -> Motion(theme, ::edit) { preview.replays++ }
+                        Tab.MOTION -> Motion(theme, ::edit, preview)
                         Tab.SETUP -> setup()
                     }
                 }
@@ -383,7 +386,8 @@ private fun Notes(theme: GlassTheme, edit: (GlassTheme) -> Unit) {
 }
 
 @Composable
-private fun Motion(theme: GlassTheme, edit: (GlassTheme) -> Unit, onReplay: () -> Unit) {
+private fun Motion(theme: GlassTheme, edit: (GlassTheme) -> Unit, preview: PreviewState) {
+    val onReplay = { preview.replays++ }
     Choices(R.string.open_style, OpenStyle.entries, theme.open, OpenStyle::label, {
         edit(theme.copy(open = it))
         onReplay()
@@ -391,6 +395,16 @@ private fun Motion(theme: GlassTheme, edit: (GlassTheme) -> Unit, onReplay: () -
     Choices(R.string.enter_style, EnterStyle.entries, theme.enter, EnterStyle::label, {
         edit(theme.copy(enter = it))
         onReplay()
+    })
+    Choices(R.string.popup_style, PopupStyle.entries, theme.popup, PopupStyle::label, {
+        edit(theme.copy(popup = it))
+        preview.showCard()
+    })
+    Choices(R.string.page_style, PageStyle.entries, theme.pages, PageStyle::label, {
+        edit(theme.copy(pages = it))
+        preview.open = true
+        preview.details = null
+        preview.page = preview.page.other()
     })
     Choices(R.string.press_style, PressStyle.entries, theme.press, PressStyle::label, { edit(theme.copy(press = it)) })
     Choices(R.string.clear_style, ClearStyle.entries, theme.clear, ClearStyle::label, { edit(theme.copy(clear = it)) })

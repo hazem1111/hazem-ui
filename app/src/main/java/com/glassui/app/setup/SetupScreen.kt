@@ -22,6 +22,7 @@ private val SetupStep.title
         SetupStep.WRITE_SETTINGS -> R.string.step_write_settings
         SetupStep.OVERLAY -> R.string.step_overlay
         SetupStep.BATTERY -> R.string.step_battery
+        SetupStep.NAMES -> R.string.step_names
         SetupStep.SHIZUKU -> R.string.step_shizuku
     }
 
@@ -32,6 +33,7 @@ private val SetupStep.why
         SetupStep.WRITE_SETTINGS -> R.string.step_write_settings_why
         SetupStep.OVERLAY -> R.string.step_overlay_why
         SetupStep.BATTERY -> R.string.step_battery_why
+        SetupStep.NAMES -> R.string.step_names_why
         SetupStep.SHIZUKU -> R.string.step_shizuku_why
     }
 

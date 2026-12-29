@@ -1,10 +1,16 @@
 package com.glassui.app.panel
 
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,13 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,15 +44,19 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassui.app.R
+import com.glassui.app.controls.Connections
 import com.glassui.app.controls.ControlsState
 import com.glassui.app.controls.QuickTile
 import com.glassui.app.notifications.NotificationGroup
@@ -56,13 +66,15 @@ import com.glassui.app.status.currentTime
 import com.glassui.app.theme.GlassTheme
 import com.glassui.app.theme.HeaderStyle
 import com.glassui.app.theme.OpenStyle
-import com.glassui.app.theme.glass
+import com.glassui.app.theme.PageStyle
 import com.glassui.app.theme.readableLook
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 enum class PanelPage {
     CONTROLS, NOTIFICATIONS;
@@ -80,8 +92,12 @@ sealed interface PanelEvent {
     data class Dismiss(val key: String) : PanelEvent
     data class Reply(val key: String) : PanelEvent
     data object ClearAll : PanelEvent
+    /** Opens the card of a button, or closes it with null. */
+    data class Details(val tile: QuickTile?) : PanelEvent
+
+    /** The user wants to see the names of networks and devices. */
+    data object AllowNames : PanelEvent
     data class ShowPage(val page: PanelPage) : PanelEvent
-    data object UseSamsung : PanelEvent
     data object Close : PanelEvent
 }
 
@@ -96,6 +112,9 @@ data class PanelState(
     val controls: ControlsState = ControlsState(),
     val status: StatusModel = StatusModel(),
     val backdrop: Backdrop = Backdrop(),
+    val connections: Connections = Connections(),
+    /** The button whose card is open. */
+    val details: QuickTile? = null,
 )
 
 private val CloseSwipe = 48.dp
@@ -123,8 +142,13 @@ fun Panel(
         else progress.animateTo(0f, tween(PANEL_EXIT_MS))
     }
     val pours = theme.open == OpenStyle.POUR
+    val anchors = remember { PopupAnchors() }
+    val card = rememberPopupProgress(state.details != null, theme)
+    val scope = rememberCoroutineScope()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val pull = remember { Pull(scope) }
     Box(
-        modifier.fillMaxSize().panelGestures(state.page, onEvent)
+        modifier.fillMaxSize().panelGestures(state.page, pull, onEvent)
             .then(if (pours) Modifier.pouring { progress.value } else Modifier),
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (pours) 1f else progress.value.coerceIn(0f, 1f) }) {
@@ -149,22 +173,82 @@ fun Panel(
             Box(Modifier.fillMaxWidth().height(barHeight), contentAlignment = Alignment.Center) {
                 StatusBar(state.status, theme, color = ink)
             }
-            if (theme.header != HeaderStyle.NONE) Header(theme, state.groups.sumOf { it.items.size }, ink)
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)) {
-                val entrance = Entrance(theme.enter, theme.speed, state.shown)
-                CompositionLocalProvider(LocalEntrance provides entrance) {
-                    when (state.page) {
-                        PanelPage.CONTROLS ->
-                            ControlsPage(state.controls, state.status.wifiLevel != null, theme, ink, onEvent)
-                        PanelPage.NOTIFICATIONS ->
-                            NotificationsPage(state.groups, state.notificationsReady, theme, ink, onEvent)
+            Column(
+                // Everything but the status line makes room for a card.
+                Modifier.weight(1f).graphicsLayer { alpha = 1f - card.value.coerceIn(0f, 1f) }
+                    .then(if (state.details != null) Modifier.clearAndSetSemantics { } else Modifier),
+            ) {
+                if (theme.header != HeaderStyle.NONE) Header(theme, state.groups.sumOf { it.items.size }, ink)
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)) {
+                    val entrance = Entrance(theme.enter, theme.speed, state.shown)
+                    CompositionLocalProvider(LocalEntrance provides entrance, LocalPopupAnchors provides anchors) {
+                        Pages(state.page, theme, pull) { page ->
+                            when (page) {
+                                PanelPage.CONTROLS -> ControlsPage(
+                                    state.controls, state.status.wifiLevel != null, state.connections.network,
+                                    theme, ink, onEvent,
+                                )
+                                PanelPage.NOTIFICATIONS ->
+                                    NotificationsPage(state.groups, state.notificationsReady, theme, ink, onEvent)
+                            }
+                        }
                     }
                 }
+                Footer(state.page, ink) {
+                    // The dots are in reading order, so the page moves away from the one that was tapped.
+                    if (it is PanelEvent.ShowPage) {
+                        pull.direction = if ((it.page == PanelPage.NOTIFICATIONS) == rtl) 1 else -1
+                    }
+                    onEvent(it)
+                }
+                Box(Modifier.height(bottomInset + 10.dp))
             }
-            Footer(state.page, theme, ink, onEvent)
-            Box(Modifier.height(bottomInset + 10.dp))
+        }
+        Box(Modifier.graphicsLayer { alpha = if (pours) 1f else progress.value.coerceIn(0f, 1f) }) {
+            Popup(state.details, card, anchors, state, theme, ink, barHeight, bottomInset, onEvent)
         }
     }
+}
+
+/** How far a finger has pulled the page sideways. */
+private class Pull(private val scope: CoroutineScope) {
+    val offset = Animatable(0f)
+
+    /** The side the next page comes from: 1 moves everything to the right, -1 to the left. */
+    var direction = 1
+
+    fun by(x: Float) {
+        scope.launch { offset.snapTo(offset.value + x * 0.6f) }
+    }
+
+    fun release() {
+        scope.launch { offset.animateTo(0f, spring(1f, 400f)) }
+    }
+}
+
+@Composable
+private fun Pages(page: PanelPage, theme: GlassTheme, pull: Pull, content: @Composable (PanelPage) -> Unit) {
+    if (theme.pages == PageStyle.NONE) return content(page)
+    val slides = theme.pages == PageStyle.SLIDE
+    val time = (280 / theme.speed).toInt()
+    AnimatedContent(
+        page,
+        Modifier.fillMaxSize().graphicsLayer {
+            if (!slides) return@graphicsLayer
+            translationX = pull.offset.value
+            alpha = 1f - (abs(translationX) / size.width * 1.4f).coerceAtMost(0.7f)
+        },
+        transitionSpec = {
+            val enter = fadeIn(tween(time))
+            val exit = fadeOut(tween(time / 2))
+            val side = pull.direction
+            if (slides) {
+                (enter + slideInHorizontally(tween(time, easing = EaseOutCubic)) { -side * it / 4 }) togetherWith
+                    (exit + slideOutHorizontally(tween(time, easing = EaseOutCubic)) { side * it / 3 }) using null
+            } else enter togetherWith exit using null
+        },
+        label = "page",
+    ) { content(it) }
 }
 
 const val PANEL_EXIT_MS = 160
@@ -195,7 +279,7 @@ private fun Header(theme: GlassTheme, waiting: Int, ink: Color) = Row(
 
 /** Swipe up or tap an empty place to close, swipe sideways to change page. */
 @Composable
-private fun Modifier.panelGestures(page: PanelPage, onEvent: (PanelEvent) -> Unit): Modifier {
+private fun Modifier.panelGestures(page: PanelPage, pull: Pull, onEvent: (PanelEvent) -> Unit): Modifier {
     val currentPage by rememberUpdatedState(page)
     val emit by rememberUpdatedState(onEvent)
     return this
@@ -210,15 +294,20 @@ private fun Modifier.panelGestures(page: PanelPage, onEvent: (PanelEvent) -> Uni
                     y = 0f
                     fired = false
                 },
+                onDragEnd = pull::release,
+                onDragCancel = pull::release,
             ) { _, drag ->
                 x += drag.x
                 y += drag.y
                 if (fired) return@detectDragGestures
+                if (abs(x) > abs(y)) pull.by(drag.x)
                 if (y < -CloseSwipe.toPx() && abs(y) > abs(x)) {
                     fired = true
                     emit(PanelEvent.Close)
                 } else if (abs(x) > PageSwipe.toPx() && abs(x) > abs(y)) {
                     fired = true
+                    pull.direction = if (x > 0) 1 else -1
+                    pull.release()
                     emit(PanelEvent.ShowPage(currentPage.other()))
                 }
             }
@@ -226,25 +315,14 @@ private fun Modifier.panelGestures(page: PanelPage, onEvent: (PanelEvent) -> Uni
 }
 
 @Composable
-private fun Footer(page: PanelPage, theme: GlassTheme, ink: Color, onEvent: (PanelEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.Center) {
-            Dot(R.string.page_controls, page == PanelPage.CONTROLS, ink) {
-                onEvent(PanelEvent.ShowPage(PanelPage.CONTROLS))
-            }
-            Dot(R.string.page_notifications, page == PanelPage.NOTIFICATIONS, ink) {
-                onEvent(PanelEvent.ShowPage(PanelPage.NOTIFICATIONS))
-            }
+private fun Footer(page: PanelPage, ink: Color, onEvent: (PanelEvent) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        Dot(R.string.page_controls, page == PanelPage.CONTROLS, ink) {
+            onEvent(PanelEvent.ShowPage(PanelPage.CONTROLS))
         }
-        Text(
-            stringResource(R.string.samsung_ui),
-            Modifier
-                .glass(theme, RoundedCornerShape(50))
-                .clickable { onEvent(PanelEvent.UseSamsung) }
-                .padding(horizontal = 22.dp, vertical = 11.dp),
-            color = ink,
-            fontSize = 14.sp,
-        )
+        Dot(R.string.page_notifications, page == PanelPage.NOTIFICATIONS, ink) {
+            onEvent(PanelEvent.ShowPage(PanelPage.NOTIFICATIONS))
+        }
     }
 }
 

@@ -11,6 +11,9 @@ enum class SetupStep(val required: Boolean) {
     /** Keeps the service from being put to sleep. */
     BATTERY(false),
 
+    /** Shows the names of networks and paired devices. */
+    NAMES(false),
+
     /** Lets Wi-Fi, Bluetooth and similar tiles toggle with one tap. */
     SHIZUKU(false),
 }

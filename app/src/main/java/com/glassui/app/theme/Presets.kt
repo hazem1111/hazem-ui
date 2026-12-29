@@ -110,8 +110,14 @@ object Presets {
         )
     }
 
+    /** The approved layout in the smoky glass and light blue of One UI. */
+    val SMOKE = CLEAR.copy(
+        id = "smoke", tintArgb = 0xFF1C2436, barArgb = 0xFF1C2436, tintAlpha = 0.42f, accentArgb = 0xFF7DB4EE,
+        blurDp = 50, shine = 0.3f, cornerDp = 28, dim = 0.16f,
+    )
+
     val names = linkedMapOf(
-        CLEAR to R.string.look_sam, BALANCED to R.string.look_mine, ONE_UI to R.string.look_oui,
+        CLEAR to R.string.look_sam, SMOKE to R.string.look_smoke, BALANCED to R.string.look_mine, ONE_UI to R.string.look_oui,
         IOS to R.string.look_ios, GOLD to R.string.look_gold, CANDY to R.string.look_candy,
         PIXEL to R.string.look_retro, SKETCH to R.string.look_sketch, CITY to R.string.look_city,
         SEA to R.string.look_sea, MINIMAL to R.string.look_mini,
@@ -144,6 +150,8 @@ fun GlassTheme.surprise(random: Random = Random): GlassTheme {
         noteShape = TileShape.entries.any(),
         open = OpenStyle.entries.any(),
         enter = EnterStyle.entries.any(),
+        popup = PopupStyle.entries.any(),
+        pages = PageStyle.entries.any(),
         press = PressStyle.entries.any(),
         clear = ClearStyle.entries.any(),
     )

@@ -133,6 +133,10 @@ class QuickControls(private val context: Context, private val shell: Shell) {
         return TileResult.OpenScreen(intents + Intent(Settings.ACTION_SETTINGS))
     }
 
+    /** The full settings of [tile]; for Wi-Fi [screen] starts with a small system panel instead. */
+    fun settings(tile: QuickTile) =
+        if (tile == QuickTile.WIFI) TileResult.OpenScreen(screen(tile).intents.drop(1)) else screen(tile)
+
     /** Reads everything the panel shows. Slow enough to keep off the main thread. */
     @SuppressLint("MissingPermission") // ACCESS_NETWORK_STATE is enough here, and check() catches a refusal.
     fun read(): ControlsState {

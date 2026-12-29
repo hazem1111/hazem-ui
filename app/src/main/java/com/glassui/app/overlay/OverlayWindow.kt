@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.Dialog
 import android.view.Gravity
 import android.view.WindowManager
+import android.window.OnBackInvokedDispatcher
 import android.view.WindowManager.LayoutParams
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
@@ -27,6 +28,8 @@ class OverlayWindow(
     private val heightPx: Int,
     private val focusable: Boolean,
     private val onDismissed: () -> Unit = {},
+    /** Returns true when the back gesture was used for something inside the window. */
+    private val onBack: () -> Boolean = { false },
     private val content: @Composable () -> Unit,
 ) {
     private var dialog: Dialog? = null
@@ -59,6 +62,9 @@ class OverlayWindow(
             title = if (focusable) "GlassPanel" else "GlassBar"
         }
         window.setBackgroundBlurRadius(blurPx)
+        newDialog.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY) {
+            if (!onBack()) newDialog.cancel()
+        }
         newDialog.setOnCancelListener {
             release()
             onDismissed()

@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,8 +30,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassui.app.R
+import com.glassui.app.controls.Connections
 import com.glassui.app.controls.ControlsState
+import com.glassui.app.controls.DeviceKind
+import com.glassui.app.controls.NameAccess
+import com.glassui.app.controls.PairedDevice
 import com.glassui.app.controls.QuickTile
+import com.glassui.app.controls.WifiSpot
 import com.glassui.app.notifications.GlassNotification
 import com.glassui.app.notifications.NotificationGroup
 import com.glassui.app.overlay.GlassBar
@@ -48,11 +53,28 @@ import kotlinx.coroutines.delay
 class PreviewState {
     var page by mutableStateOf(PanelPage.CONTROLS)
     var open by mutableStateOf(true)
+    var details by mutableStateOf<QuickTile?>(null)
     var charging by mutableStateOf(false)
 
     /** Counts requests to close the panel and open it again, to show a motion. */
     var replays by mutableStateOf(0)
+
+    /** Counts requests to show the Wi-Fi card growing out of its button. */
+    var cards by mutableStateOf(0)
+
+    fun showCard() {
+        cards++
+    }
 }
+
+private val SampleConnections = Connections(
+    NameAccess.ALLOWED, "Hazem Home", listOf(WifiSpot("Cafe Guest", 3), WifiSpot("Office 5G", 2)),
+    NameAccess.ALLOWED,
+    listOf(
+        PairedDevice("Galaxy Buds2", DeviceKind.AUDIO, true), PairedDevice("GamePad", DeviceKind.GAMEPAD, false),
+        PairedDevice("myChevrolet", DeviceKind.SCREEN, false),
+    ),
+)
 
 private val PhoneWidth = 392.dp
 private val BarHeight = 34.dp
@@ -74,9 +96,18 @@ fun Preview(theme: GlassTheme, state: PreviewState, height: Dp, modifier: Modifi
             dismissed = emptySet()
         }
     }
+    LaunchedEffect(state.cards) {
+        if (state.cards == 0) return@LaunchedEffect
+        state.details = null
+        state.page = PanelPage.CONTROLS
+        state.open = true
+        delay(350)
+        state.details = QuickTile.WIFI
+    }
     LaunchedEffect(state.replays) {
         if (state.replays == 0) return@LaunchedEffect
         state.open = false
+        state.details = null
         delay(380)
         state.open = true
     }
@@ -95,6 +126,8 @@ fun Preview(theme: GlassTheme, state: PreviewState, height: Dp, modifier: Modifi
                     controls = controls,
                     status = status,
                     backdrop = Backdrop(luma = 0.33f),
+                    connections = SampleConnections,
+                    details = state.details,
                 ),
                 theme,
                 { event ->
@@ -109,6 +142,7 @@ fun Preview(theme: GlassTheme, state: PreviewState, height: Dp, modifier: Modifi
                         is PanelEvent.Dismiss -> dismissed = dismissed + event.key
                         PanelEvent.ClearAll -> dismissed = samples.flatMap { it.items }.map { it.key }.toSet()
                         PanelEvent.Close -> state.open = false
+                        is PanelEvent.Details -> state.details = event.tile
                         else -> Unit
                     }
                 },
@@ -141,7 +175,7 @@ private fun Modifier.scaledPhone() = layout { measurable, constraints ->
         content.placeWithLayer(0, 0) {
             scaleX = scale
             scaleY = scale
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            transformOrigin = TransformOrigin(0f, 0f)
         }
     }
 }

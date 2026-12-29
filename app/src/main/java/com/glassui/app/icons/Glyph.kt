@@ -562,4 +562,62 @@ enum class Glyph(val soft: List<GlyphPart>, val line: List<GlyphPart>) {
             ),
         ),
     ),
+    HEADPHONES(
+        soft = listOf(
+            GlyphPart(
+                "M4 15v-3a8 8 0 0 1 16 0v3",
+                filled = false,
+            ),
+            GlyphPart(
+                "M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.500z",
+                filled = true,
+            ),
+            GlyphPart(
+                "M20 14h-3v6h1.500a1.500 1.500 0 0 0 1.500-1.500z",
+                filled = true,
+            ),
+        ),
+        line = listOf(
+            GlyphPart(
+                "M4 15v-3a8 8 0 0 1 16 0v3",
+                filled = false,
+            ),
+            GlyphPart(
+                "M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.500z",
+                filled = false,
+                area = true,
+            ),
+            GlyphPart(
+                "M20 14h-3v6h1.500a1.500 1.500 0 0 0 1.500-1.500z",
+                filled = false,
+                area = true,
+            ),
+        ),
+    ),
+    GAMEPAD(
+        soft = listOf(
+            GlyphPart(
+                "M7 7h10a5 5 0 0 1 5 5v3a2.800 2.800 0 0 1-5.100 1.600L15.500" +
+                    " 15h-7l-1.400 1.600A2.800 2.800 0 0 1 2 15v-3a5 5 0 0 1 5-5z",
+                filled = false,
+                area = true,
+            ),
+            GlyphPart(
+                "M8 9.500v3M6.500 11h3M16 11h.01",
+                filled = false,
+            ),
+        ),
+        line = listOf(
+            GlyphPart(
+                "M7 7h10a5 5 0 0 1 5 5v3a2.800 2.800 0 0 1-5.100 1.600L15.500" +
+                    " 15h-7l-1.400 1.600A2.800 2.800 0 0 1 2 15v-3a5 5 0 0 1 5-5z",
+                filled = false,
+                area = true,
+            ),
+            GlyphPart(
+                "M8 9.500v3M6.500 11h3M16 11h.01",
+                filled = false,
+            ),
+        ),
+    ),
 }

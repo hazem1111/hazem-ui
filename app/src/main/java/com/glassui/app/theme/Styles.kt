@@ -135,3 +135,17 @@ enum class ClearStyle(@param:StringRes val label: Int) {
     SHRINK(R.string.opt_clear_shrink),
     MELT(R.string.opt_clear_melt),
 }
+
+/** How the Wi-Fi and Bluetooth card appears. */
+enum class PopupStyle(@param:StringRes val label: Int) {
+    GROW(R.string.opt_popup_grow),
+    ZOOM(R.string.opt_popup_zoom),
+    RISE(R.string.opt_popup_rise),
+}
+
+/** How the panel changes between the icons and the notifications. */
+enum class PageStyle(@param:StringRes val label: Int) {
+    SLIDE(R.string.opt_page_slide),
+    FADE(R.string.opt_page_fade),
+    NONE(R.string.opt_page_none),
+}

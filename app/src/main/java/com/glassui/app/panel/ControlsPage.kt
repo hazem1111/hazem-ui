@@ -81,13 +81,13 @@ import com.glassui.app.theme.shape
 @Composable
 fun ControlsPage(
     state: ControlsState,
-    wifiConnected: Boolean,
+    wifiConnected: Boolean, network: String?,
     theme: GlassTheme,
     ink: Color,
     onEvent: (PanelEvent) -> Unit,
 ) {
     val scroll = rememberScrollState()
-    val tile = TileDrawer(state.active, wifiConnected, theme, ink, onEvent)
+    val tile = TileDrawer(state.active, wifiConnected, network, theme, ink, onEvent)
     // While everything fits, vertical drags belong to the panel, which closes on a swipe up.
     val scrolling = Modifier.verticalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE)
     BoxWithConstraints {
@@ -130,7 +130,7 @@ private fun Tiles(look: TileDrawer, modifier: Modifier) {
 
 /** What every tile needs to draw itself, whichever layout it is in. */
 private class TileDrawer(
-    val active: Set<QuickTile>, val wifiConnected: Boolean, val theme: GlassTheme, val ink: Color,
+    val active: Set<QuickTile>, val wifiConnected: Boolean, val network: String?, val theme: GlassTheme, val ink: Color,
     val onEvent: (PanelEvent) -> Unit,
 )
 
@@ -207,25 +207,35 @@ private fun Capsule(tile: QuickTile, look: TileDrawer, modifier: Modifier) {
     val theme = look.theme
     val ink = look.ink
     val on = tile in look.active
-    val note = if (tile == QuickTile.WIFI && look.wifiConnected) stringResource(R.string.connected) else null
+    val note = if (tile == QuickTile.WIFI && look.wifiConnected) look.network ?: stringResource(R.string.connected)
+    else null
     val touch = remember { MutableInteractionSource() }
     Row(
         modifier
+            .popupAnchor(tile)
             .height(64.dp)
             .glass(theme, theme.tileShape.shape)
-            .tileClicks(tile, on, touch, look.onEvent)
+            .then(if (tile.hasPopup) Modifier.opensCard(tile, look.onEvent) else Modifier.tileClicks(tile, on, touch, look.onEvent))
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        TileCircle(tile.glyph, on, theme, ink, 46.dp, touch, tile.ordinal)
+        // As in One UI, the icon switches and the name opens the card.
+        val name = stringResource(tile.label)
+        Box(
+            if (!tile.hasPopup) Modifier
+            else Modifier.tileClicks(tile, on, touch, look.onEvent).semantics { contentDescription = name },
+        ) { TileCircle(tile.glyph, on, theme, ink, 46.dp, touch, tile.ordinal) }
         Column {
             Text(
                 stringResource(tile.label), color = ink, fontSize = 15.sp, lineHeight = 19.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (note != null) {
-                Text(note, color = ink.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+                Text(
+                    note, color = ink.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -279,7 +289,7 @@ private fun SmallTile(tile: QuickTile, named: Boolean, look: TileDrawer, onGlass
     val on = tile in look.active
     // The name belongs to the button too.
     Column(
-        Modifier.tileClicks(tile, on, touch, look.onEvent).semantics { contentDescription = name },
+        Modifier.popupAnchor(tile).tileClicks(tile, on, touch, look.onEvent).semantics { contentDescription = name },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -310,6 +320,7 @@ private fun SquareTile(tile: QuickTile, look: TileDrawer) {
     val ink = if (on) inkOn(theme.accentArgb) else look.ink
     Column(
         Modifier
+            .popupAnchor(tile)
             .fillMaxWidth()
             .height(80.dp)
             .pressing(touch, theme, shape)
@@ -344,12 +355,24 @@ private val TileColours = listOf(
 /** The steady colour a tile has in the colourful icon style. */
 private fun tileColour(index: Int) = Color(TileColours[index % TileColours.size])
 
+@Composable
+private fun Modifier.opensCard(tile: QuickTile, onEvent: (PanelEvent) -> Unit): Modifier {
+    val action = stringResource(R.string.open_details, stringResource(tile.label))
+    return combinedClickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClickLabel = action,
+        onLongClick = { onEvent(PanelEvent.Details(tile)) },
+        onClick = { onEvent(PanelEvent.Details(tile)) },
+    )
+}
+
 private fun Modifier.tileClicks(
     tile: QuickTile, on: Boolean, touch: MutableInteractionSource, onEvent: (PanelEvent) -> Unit,
 ) = combinedClickable(
     interactionSource = touch,
     indication = null,
-    onLongClick = { onEvent(PanelEvent.LongPress(tile)) },
+    onLongClick = { onEvent(if (tile.hasPopup) PanelEvent.Details(tile) else PanelEvent.LongPress(tile)) },
     onClick = { onEvent(PanelEvent.Press(tile)) },
 ).semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }
 

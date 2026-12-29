@@ -1,5 +1,7 @@
 package com.glassui.app
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glassui.app.setup.SetupScreen
+import com.glassui.app.setup.SetupStep
 import com.glassui.app.setup.grantedSteps
 import com.glassui.app.setup.nextStep
 import com.glassui.app.setup.openAppInfo
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) onNewIntent(intent)
         // This screen is always dark, whatever the phone's own mode is.
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
@@ -52,6 +56,20 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) { MainScreen(store) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(ALLOW_NAMES, false)) request(this, SetupStep.NAMES)
+    }
+
+    companion object {
+        private const val ALLOW_NAMES = "allow_names"
+
+        /** Opens the app and asks for what the names of networks and devices need. */
+        fun allowNames(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .putExtra(ALLOW_NAMES, true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 

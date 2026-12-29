@@ -26,7 +26,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
+import com.glassui.app.MainActivity
 import com.glassui.app.R
+import com.glassui.app.controls.ConnectionReader
+import com.glassui.app.controls.Connections
 import com.glassui.app.controls.ControlsState
 import com.glassui.app.controls.QuickControls
 import com.glassui.app.controls.QuickTile
@@ -60,6 +63,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -85,6 +89,9 @@ class GlassAccessibilityService : AccessibilityService() {
     private val controlsState = MutableStateFlow(ControlsState())
     private val backdrop = MutableStateFlow(Backdrop())
     private val panelShown = MutableStateFlow(false)
+    private val connectionReader by lazy { ConnectionReader(this) }
+    private val connections = MutableStateFlow(Connections())
+    private val details = MutableStateFlow<QuickTile?>(null)
 
     /** Sliders send many values; only the newest matters. */
     private var brightness = Channel<Float>(Channel.CONFLATED)
@@ -169,7 +176,8 @@ class GlassAccessibilityService : AccessibilityService() {
 
     private suspend fun openPanel() {
         if (panel?.isShowing != true) {
-            controlsState.value = withContext(Dispatchers.IO) { controls.read() }
+            details.value = null
+            readControls()
             val systemBlurs = windowManager().isCrossWindowBlurEnabled
             backdrop.value = if (systemBlurs) Backdrop() else captureBackdrop(blurPx(theme.value))
             panel?.show()
@@ -179,8 +187,14 @@ class GlassAccessibilityService : AccessibilityService() {
         while (currentCoroutineContext().isActive) {
             delay(1_000)
             if (SystemClock.uptimeMillis() < holdReadsUntil) continue
-            controlsState.value = withContext(Dispatchers.IO) { controls.read() }
+            readControls()
         }
+    }
+
+    private suspend fun readControls() {
+        val (state, names) = withContext(Dispatchers.IO) { controls.read() to connectionReader.read() }
+        controlsState.value = state
+        connections.value = names
     }
 
     private suspend fun closePanel() {
@@ -228,6 +242,7 @@ class GlassAccessibilityService : AccessibilityService() {
             metrics.bounds.height(),
             focusable = true,
             onDismissed = { OverlayState.page.value = null },
+            onBack = { details.getAndUpdate { null } != null },
         ) {
             val theme by theme.collectAsState()
             val page by OverlayState.page.collectAsState()
@@ -239,8 +254,12 @@ class GlassAccessibilityService : AccessibilityService() {
             val controls by controlsState.collectAsState()
             val status by status.collectAsState()
             val backdrop by backdrop.collectAsState()
+            val connections by connections.collectAsState()
+            val details by details.collectAsState()
             Panel(
-                PanelState(lastPage[0], shown, groups, actions != null, controls, status, backdrop),
+                PanelState(
+                    lastPage[0], shown, groups, actions != null, controls, status, backdrop, connections, details,
+                ),
                 theme,
                 ::onPanelEvent,
                 barHeight = (barHeight / density).dp,
@@ -253,7 +272,12 @@ class GlassAccessibilityService : AccessibilityService() {
         val actions = GlassNotificationListener.actions.value
         when (event) {
             is PanelEvent.Press -> press(event.tile)
-            is PanelEvent.LongPress -> openFirst(controls.screen(event.tile))
+            is PanelEvent.LongPress -> openFirst(controls.settings(event.tile))
+            is PanelEvent.Details -> {
+                details.value = event.tile
+                if (event.tile == QuickTile.WIFI) scope?.launch(Dispatchers.IO) { connectionReader.scan() }
+            }
+            PanelEvent.AllowNames -> openFirst(TileResult.OpenScreen(listOf(MainActivity.allowNames(this))))
             is PanelEvent.Brightness -> {
                 holdReads()
                 controlsState.update { it.copy(brightness = event.fraction) }
@@ -277,7 +301,6 @@ class GlassAccessibilityService : AccessibilityService() {
             PanelEvent.ClearAll ->
                 NotificationRepository.groups.value.flatMap { it.items }.forEach { actions?.dismiss(it.key) }
             is PanelEvent.ShowPage -> OverlayState.page.value = event.page
-            PanelEvent.UseSamsung -> useSamsung()
             PanelEvent.Close -> close()
         }
     }
@@ -309,20 +332,6 @@ class GlassAccessibilityService : AccessibilityService() {
             runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         }
         if (!opened) Toast.makeText(this, R.string.cannot_open, Toast.LENGTH_SHORT).show()
-    }
-
-    /** Removes everything we draw and opens Samsung's own panel. */
-    private fun useSamsung() {
-        val scope = scope ?: return
-        val action = if (OverlayState.page.value == PanelPage.NOTIFICATIONS) GLOBAL_ACTION_NOTIFICATIONS
-        else GLOBAL_ACTION_QUICK_SETTINGS
-        close()
-        Toast.makeText(this, R.string.samsung_ui_on, Toast.LENGTH_LONG).show()
-        scope.launch {
-            store.setEnabled(false)
-            delay(PANEL_EXIT_MS + 100L)
-            performGlobalAction(action)
-        }
     }
 
     private fun close() {

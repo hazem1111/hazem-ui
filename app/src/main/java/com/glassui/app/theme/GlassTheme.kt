@@ -60,6 +60,8 @@ data class GlassTheme(
     val noteScale: Float = 1f,
     val open: OpenStyle = OpenStyle.SPRING,
     val enter: EnterStyle = EnterStyle.TOGETHER,
+    val popup: PopupStyle = PopupStyle.GROW,
+    val pages: PageStyle = PageStyle.SLIDE,
     val press: PressStyle = PressStyle.SQUASH,
     val clear: ClearStyle = ClearStyle.FADE,
     val speed: Float = 1f,
