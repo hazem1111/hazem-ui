@@ -16,4 +16,6 @@
     <string name="blur_amount">Blur: %1$d</string>
     <string name="blur_supported">System allows blur: yes</string>
     <string name="blur_unsupported">System allows blur: no</string>
+    <string name="open_overlay_permission">Allow display over other apps</string>
+    <string name="overlay_hint">Optional: lets the bar hide in full-screen videos and games.</string>
 </resources>

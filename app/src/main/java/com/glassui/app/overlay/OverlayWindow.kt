@@ -41,6 +41,11 @@ class OverlayWindow(
         val newDialog = Dialog(service, R.style.Theme_Overlay_Glass)
         val window = checkNotNull(newDialog.window)
 
+        window.decorView.setViewTreeLifecycleOwner(newOwner)
+        window.decorView.setViewTreeSavedStateRegistryOwner(newOwner)
+        newDialog.setContentView(ComposeView(newDialog.context).apply { setContent(content) })
+        // Everything below must follow setContentView: building the decor view resets the size of a
+        // floating window, and blur cannot be set before the decor view exists.
         window.setType(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         window.setGravity(Gravity.TOP)
         window.setLayout(LayoutParams.MATCH_PARENT, heightPx)
@@ -54,10 +59,6 @@ class OverlayWindow(
             title = if (focusable) "GlassPanel" else "GlassBar"
         }
         window.setBackgroundBlurRadius(blurPx)
-
-        window.decorView.setViewTreeLifecycleOwner(newOwner)
-        window.decorView.setViewTreeSavedStateRegistryOwner(newOwner)
-        newDialog.setContentView(ComposeView(newDialog.context).apply { setContent(content) })
         newDialog.setOnCancelListener {
             release()
             onDismissed()

@@ -16,4 +16,6 @@
     <string name="blur_amount">الضبابية: %1$d</string>
     <string name="blur_supported">النظام يسمح بالضبابية: نعم</string>
     <string name="blur_unsupported">النظام يسمح بالضبابية: لا</string>
+    <string name="open_overlay_permission">اسمح بالظهور فوق التطبيقات</string>
+    <string name="overlay_hint">اختياري: حتى يختفي الشريط بالفيديو والألعاب ملء الشاشة.</string>
 </resources>

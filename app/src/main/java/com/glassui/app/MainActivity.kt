@@ -48,6 +48,14 @@ class MainActivity : ComponentActivity() {
                         onOpenAccessibility = {
                             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         },
+                        onOpenOverlay = {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.fromParts("package", packageName, null),
+                                ),
+                            )
+                        },
                         onOpenAppInfo = {
                             startActivity(
                                 Intent(
@@ -67,6 +75,7 @@ class MainActivity : ComponentActivity() {
 private fun TrialScreen(
     blurSupported: Boolean,
     onOpenAccessibility: () -> Unit,
+    onOpenOverlay: () -> Unit,
     onOpenAppInfo: () -> Unit,
 ) {
     val running by OverlayState.serviceRunning.collectAsState()
@@ -93,6 +102,10 @@ private fun TrialScreen(
                 Text(stringResource(R.string.open_app_info))
             }
         }
+        OutlinedButton(onClick = onOpenOverlay, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.open_overlay_permission))
+        }
+        Text(stringResource(R.string.overlay_hint), style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.show_glass), Modifier.weight(1f))
             Switch(enabled, onCheckedChange = { OverlayState.enabled.value = it })

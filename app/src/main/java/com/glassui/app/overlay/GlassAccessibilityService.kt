@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -98,10 +99,14 @@ class GlassAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * A one-pixel window that stays up while the bar is hidden, so we still hear when a
-     * full-screen app shows or hides the system status bar.
+     * A one-pixel window that hears when a full-screen app shows or hides the system status bar.
+     *
+     * It must be an application overlay: Android reports status bar insets only to windows below
+     * the status bar, and accessibility overlays sit above it. Without that permission the bar
+     * simply stays visible in full-screen apps.
      */
     private fun addSentinel() {
+        if (sentinel != null || !Settings.canDrawOverlays(this)) return
         val view = View(this)
         view.setOnApplyWindowInsetsListener { _, insets ->
             statusBarVisible.value = insets.isVisible(WindowInsets.Type.statusBars())
@@ -110,7 +115,7 @@ class GlassAccessibilityService : AccessibilityService() {
         val params = WindowManager.LayoutParams(
             1,
             1,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -120,7 +125,7 @@ class GlassAccessibilityService : AccessibilityService() {
             fitInsetsTypes = 0
             title = "GlassSentinel"
         }
-        windowManager().addView(view, params)
+        appWindowManager().addView(view, params)
         sentinel = view
     }
 
@@ -134,7 +139,11 @@ class GlassAccessibilityService : AccessibilityService() {
         observe(MainScope().also { scope = it })
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = refreshLocked()
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (scope == null) return
+        refreshLocked()
+        addSentinel() // The permission may have been granted since the last event.
+    }
 
     override fun onInterrupt() = Unit
 
@@ -154,8 +163,9 @@ class GlassAccessibilityService : AccessibilityService() {
         scope = null
         bar?.hide()
         panel?.hide()
-        sentinel?.let { windowManager().removeView(it) }
+        sentinel?.let { appWindowManager().removeView(it) }
         sentinel = null
+        statusBarVisible.value = true
         unregisterReceiver(lockReceiver)
         OverlayState.panelOpen.value = false
         OverlayState.serviceRunning.value = false
@@ -164,6 +174,9 @@ class GlassAccessibilityService : AccessibilityService() {
     private fun refreshLocked() {
         locked.value = getSystemService(KeyguardManager::class.java).isKeyguardLocked
     }
+
+    /** The service's own window manager would lift every window into the accessibility layer. */
+    private fun appWindowManager() = applicationContext.getSystemService(WindowManager::class.java)
 
     private fun windowManager() = getSystemService(WindowManager::class.java)
 }
