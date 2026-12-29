@@ -22,4 +22,11 @@ class OverlayPolicyTest {
         assertEquals(PanelPage.NOTIFICATIONS, pageForPull(900f, 1000f, swapSides = true))
         assertEquals(PanelPage.CONTROLS, pageForPull(100f, 1000f, swapSides = true))
     }
+
+    /** After a restart the service starts before the system bar exists, and measures nothing. */
+    @Test
+    fun barHasAHeightBeforeTheSystemBarExists() {
+        assertEquals(63, barHeightPx(measured = 0, systemDefault = 63))
+        assertEquals(90, barHeightPx(measured = 90, systemDefault = 63))
+    }
 }

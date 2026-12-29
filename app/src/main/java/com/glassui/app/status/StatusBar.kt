@@ -209,7 +209,8 @@ private fun Battery(model: StatusModel, style: BatteryStyle, color: Color) {
                 }
                 drawPath(circle, color, style = Stroke(1.5.dp.toPx()))
             }
-            BatteryNumber(model, color, 9)
+            // The number sits on the liquid once the battery is about half full.
+            BatteryNumber(model, if (model.batteryPercent >= 45) PillInk else color, 9)
         }
     }
 }

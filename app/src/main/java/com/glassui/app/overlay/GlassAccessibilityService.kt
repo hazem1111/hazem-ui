@@ -1,6 +1,7 @@
 package com.glassui.app.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.WallpaperColors
 import android.app.WallpaperManager
@@ -203,7 +204,7 @@ class GlassAccessibilityService : AccessibilityService() {
     private fun createWindows() {
         val metrics = windowManager().currentWindowMetrics
         val insets = metrics.windowInsets
-        val barHeight = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        val barHeight = barHeightPx(measuredBarHeight(), systemBarHeight())
         val navHeight = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
         val density = resources.displayMetrics.density
         screenKey = currentScreenKey()
@@ -359,14 +360,19 @@ class GlassAccessibilityService : AccessibilityService() {
     }
 
     /** What the windows' sizes depend on. Other changes, such as dark mode, must not close the panel. */
-    private fun currentScreenKey(): Any = Triple(
+    private fun currentScreenKey(): Any = listOf(
         Rect(windowManager().currentWindowMetrics.bounds),
+        measuredBarHeight(),
         resources.configuration.densityDpi,
         resources.configuration.locales,
     )
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        rebuildIfScreenChanged()
+    }
+
+    private fun rebuildIfScreenChanged() {
         val running = scope ?: return
         if (currentScreenKey() == screenKey) return
         running.cancel()
@@ -382,6 +388,7 @@ class GlassAccessibilityService : AccessibilityService() {
         if (scope == null) return
         refreshLocked()
         addSentinel() // The permission may have been granted since the last event.
+        rebuildIfScreenChanged() // After a restart the system bar appears later than this service.
     }
 
     override fun onInterrupt() = Unit
@@ -412,6 +419,15 @@ class GlassAccessibilityService : AccessibilityService() {
         panelShown.value = false
         OverlayState.page.value = null
         OverlayState.serviceRunning.value = false
+    }
+
+    private fun measuredBarHeight(): Int = windowManager().currentWindowMetrics.windowInsets
+        .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+
+    @SuppressLint("DiscouragedApi", "InternalInsetResource") // The only source before the bar exists.
+    private fun systemBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id != 0) resources.getDimensionPixelSize(id) else (28 * resources.displayMetrics.density).roundToInt()
     }
 
     private fun refreshLocked() {

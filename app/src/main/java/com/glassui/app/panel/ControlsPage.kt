@@ -114,7 +114,7 @@ private fun Capsule(
     val touch = remember { MutableInteractionSource() }
     Row(
         modifier
-            .height(68.dp)
+            .height(64.dp)
             .glass(theme, RoundedCornerShape(50))
             .tileClicks(tile, on, touch, onEvent)
             .padding(horizontal = 11.dp),
@@ -152,8 +152,8 @@ private fun TileGroup(active: Set<QuickTile>, theme: GlassTheme, ink: Color, onE
                 }
             }
             .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 420f))
-            .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(if (expanded) 6.dp else 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         for (row in (if (expanded) QuickTile.all else QuickTile.short).chunked(4)) {
@@ -181,7 +181,7 @@ private fun SmallTile(
         ) { TileCircle(tile.glyph, on, theme, ink, 46.dp, touch) }
         if (named) {
             Text(
-                name, Modifier.padding(top = 4.dp), color = ink, fontSize = 11.5.sp, lineHeight = 14.sp,
+                name, Modifier.padding(top = 2.dp), color = ink, fontSize = 11.5.sp, lineHeight = 14.sp,
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -231,7 +231,7 @@ private fun RoundButton(
             contentDescription = name
             toggleableState = if (on) ToggleableState.On else ToggleableState.Off
         },
-    ) { TileCircle(glyph, on, theme, ink, 58.dp, touch) }
+    ) { TileCircle(glyph, on, theme, ink, 56.dp, touch) }
 }
 
 @Composable
@@ -257,7 +257,7 @@ private fun GlassSlider(
     val shown = (held ?: value).coerceIn(0f, 1f)
     Box(
         modifier
-            .height(58.dp)
+            .height(56.dp)
             .glass(theme, RoundedCornerShape(50))
             .semantics {
                 contentDescription = name

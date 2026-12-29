@@ -1,6 +1,7 @@
 package com.glassui.app.controls
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.content.ComponentName
@@ -133,6 +134,7 @@ class QuickControls(private val context: Context, private val shell: Shell) {
     }
 
     /** Reads everything the panel shows. Slow enough to keep off the main thread. */
+    @SuppressLint("MissingPermission") // ACCESS_NETWORK_STATE is enough here, and check() catches a refusal.
     fun read(): ControlsState {
         val resolver = context.contentResolver
         fun global(name: String) = Settings.Global.getInt(resolver, name, 0) == 1

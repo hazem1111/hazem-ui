@@ -202,7 +202,7 @@ private fun Dot(label: Int, on: Boolean, ink: Color, onClick: () -> Unit) {
     val name = stringResource(label)
     Box(
         Modifier
-            .size(48.dp, 44.dp)
+            .size(48.dp, 36.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .semantics {
