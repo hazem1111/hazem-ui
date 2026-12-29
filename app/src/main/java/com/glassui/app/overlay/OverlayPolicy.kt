@@ -1,18 +1,19 @@
 package com.glassui.app.overlay
 
+import com.glassui.app.panel.PanelPage
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Whether our status bar should currently cover the system one. */
 fun shouldShowBar(enabled: Boolean, locked: Boolean, statusBarVisible: Boolean): Boolean =
     enabled && !locked && statusBarVisible
 
+/** Which page a pull from the bar opens. The right half opens the icons unless the sides are swapped. */
+fun pageForPull(x: Float, width: Float, swapSides: Boolean): PanelPage =
+    if ((x > width / 2) != swapSides) PanelPage.CONTROLS else PanelPage.NOTIFICATIONS
+
 /** State shared between the app's screens and the overlay service, which run in one process. */
 object OverlayState {
-    val enabled = MutableStateFlow(true)
-    val panelOpen = MutableStateFlow(false)
+    /** The open panel page, or null when the panel is closed. */
+    val page = MutableStateFlow<PanelPage?>(null)
     val serviceRunning = MutableStateFlow(false)
-
-    // Trial controls for measuring the device; replaced by the saved theme.
-    val barAlpha = MutableStateFlow(0.55f)
-    val blurDp = MutableStateFlow(40f)
 }

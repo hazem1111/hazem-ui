@@ -1,0 +1,221 @@
+package com.glassui.app.panel
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.glassui.app.R
+import com.glassui.app.controls.ControlsState
+import com.glassui.app.controls.QuickTile
+import com.glassui.app.notifications.NotificationGroup
+import com.glassui.app.status.StatusBar
+import com.glassui.app.status.StatusModel
+import com.glassui.app.theme.GlassTheme
+import com.glassui.app.theme.glass
+import com.glassui.app.theme.readableLook
+import kotlin.math.abs
+
+enum class PanelPage {
+    CONTROLS, NOTIFICATIONS;
+
+    fun other() = if (this == CONTROLS) NOTIFICATIONS else CONTROLS
+}
+
+sealed interface PanelEvent {
+    data class Press(val tile: QuickTile) : PanelEvent
+    data class LongPress(val tile: QuickTile) : PanelEvent
+    data class Brightness(val fraction: Float) : PanelEvent
+    data class Volume(val fraction: Float) : PanelEvent
+    data object ToggleMute : PanelEvent
+    data class Open(val key: String) : PanelEvent
+    data class Dismiss(val key: String) : PanelEvent
+    data class Reply(val key: String) : PanelEvent
+    data object ClearAll : PanelEvent
+    data class ShowPage(val page: PanelPage) : PanelEvent
+    data object UseSamsung : PanelEvent
+    data object Close : PanelEvent
+}
+
+/** What is behind the glass when the system cannot blur the window itself. */
+data class Backdrop(val image: ImageBitmap? = null, val luma: Float? = null)
+
+data class PanelState(
+    val page: PanelPage = PanelPage.CONTROLS,
+    val shown: Boolean = true,
+    val groups: List<NotificationGroup> = emptyList(),
+    val notificationsReady: Boolean = true,
+    val controls: ControlsState = ControlsState(),
+    val status: StatusModel = StatusModel(),
+    val backdrop: Backdrop = Backdrop(),
+)
+
+private val CloseSwipe = 48.dp
+private val PageSwipe = 56.dp
+
+/** The full-screen glass sheet. It holds one page at a time: the icons or the notifications. */
+@Composable
+fun Panel(
+    state: PanelState,
+    theme: GlassTheme,
+    onEvent: (PanelEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    barHeight: Dp = 32.dp,
+    bottomInset: Dp = 0.dp,
+) {
+    val look = readableLook(theme, state.backdrop.luma)
+    val ink = if (look.darkText) Color(0xFF14161F) else Color.White
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(state.shown) {
+        if (state.shown) progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+        else progress.animateTo(0f, tween(PANEL_EXIT_MS))
+    }
+    Box(modifier.fillMaxSize().panelGestures(state.page, onEvent)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }) {
+            state.backdrop.image?.let {
+                Image(
+                    it, null, Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Low,
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = look.dim)))
+        }
+        Column(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = progress.value.coerceIn(0f, 1f)
+                translationY = (progress.value - 1f) * 72.dp.toPx()
+            },
+        ) {
+            Box(Modifier.fillMaxWidth().height(barHeight), contentAlignment = Alignment.Center) {
+                StatusBar(state.status, theme.battery, color = ink)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)) {
+                when (state.page) {
+                    PanelPage.CONTROLS ->
+                        ControlsPage(state.controls, state.status.wifiLevel != null, theme, ink, onEvent)
+                    PanelPage.NOTIFICATIONS ->
+                        NotificationsPage(state.groups, state.notificationsReady, theme, ink, onEvent)
+                }
+            }
+            Footer(state.page, theme, ink, onEvent)
+            Box(Modifier.height(bottomInset + 10.dp))
+        }
+    }
+}
+
+const val PANEL_EXIT_MS = 160
+
+/** Swipe up or tap an empty place to close, swipe sideways to change page. */
+@Composable
+private fun Modifier.panelGestures(page: PanelPage, onEvent: (PanelEvent) -> Unit): Modifier {
+    val currentPage by rememberUpdatedState(page)
+    val emit by rememberUpdatedState(onEvent)
+    return this
+        .pointerInput(Unit) { detectTapGestures { emit(PanelEvent.Close) } }
+        .pointerInput(Unit) {
+            var x = 0f
+            var y = 0f
+            var fired = false
+            detectDragGestures(
+                onDragStart = {
+                    x = 0f
+                    y = 0f
+                    fired = false
+                },
+            ) { _, drag ->
+                x += drag.x
+                y += drag.y
+                if (fired) return@detectDragGestures
+                if (y < -CloseSwipe.toPx() && abs(y) > abs(x)) {
+                    fired = true
+                    emit(PanelEvent.Close)
+                } else if (abs(x) > PageSwipe.toPx() && abs(x) > abs(y)) {
+                    fired = true
+                    emit(PanelEvent.ShowPage(currentPage.other()))
+                }
+            }
+        }
+}
+
+@Composable
+private fun Footer(page: PanelPage, theme: GlassTheme, ink: Color, onEvent: (PanelEvent) -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.Center) {
+            Dot(R.string.page_controls, page == PanelPage.CONTROLS, ink) {
+                onEvent(PanelEvent.ShowPage(PanelPage.CONTROLS))
+            }
+            Dot(R.string.page_notifications, page == PanelPage.NOTIFICATIONS, ink) {
+                onEvent(PanelEvent.ShowPage(PanelPage.NOTIFICATIONS))
+            }
+        }
+        Text(
+            stringResource(R.string.samsung_ui),
+            Modifier
+                .glass(theme, RoundedCornerShape(50))
+                .clickable { onEvent(PanelEvent.UseSamsung) }
+                .padding(horizontal = 22.dp, vertical = 11.dp),
+            color = ink,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+@Composable
+private fun Dot(label: Int, on: Boolean, ink: Color, onClick: () -> Unit) {
+    val name = stringResource(label)
+    Box(
+        Modifier
+            .size(48.dp, 44.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = name
+                selected = on
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .height(7.dp)
+                .width(if (on) 22.dp else 7.dp)
+                .background(ink.copy(alpha = if (on) 1f else 0.5f), CircleShape),
+        )
+    }
+}
